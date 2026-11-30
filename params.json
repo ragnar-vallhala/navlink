@@ -25,6 +25,10 @@
     "6": {
       "name": "MOTGEO",
       "doc": "Motor geometry of the 4-motor mixer: position and spin of every motor. A mixer built from half a geometry would be wrong, so the 12 fields commit together."
+    },
+    "7": {
+      "name": "PREFLIGHT",
+      "doc": "Preflight level and accelerometer-magnitude limits. Each warn limit must stay at or below its fail limit, so the warn and fail of both pairs commit together: a half-written pair is never live. The flight controller refuses a commit with warn above fail."
     }
   },
   "params": [
@@ -611,6 +615,126 @@
       "unit": "",
       "doc": "Motor 4 spin direction: +1 counter-clockwise seen from above, -1 clockwise. 0 is refused when the group commits.",
       "range_why": "-1..1: the two directions; 0 sits inside the type range but is not a direction, so the group commit refuses it."
+    },
+    {
+      "id": "PRE_CHK_EN",
+      "type": "U32",
+      "min": 0,
+      "max": 1023,
+      "default": 1023,
+      "flags": [
+        "LOCKED_WHEN_ARMED",
+        "PERSISTED"
+      ],
+      "group": 0,
+      "unit": "",
+      "doc": "Preflight checks that run before an arm, one bit each; a set bit = the check runs. Bit 0 link, 1 state, 2 imu, 3 level, 4 still, 5 baro, 6 battery, 7 rc, 8 gps, 9 fcarm (the preflight_check enum in dialect.json lists them). Default 0x3FF: all on. The flight controller enforces the mask and logs every switched-off check when an arm is attempted; the active mask is reported as FAILSAFE_STATUS.chk_off, and a ground station shows a standing 'N preflight checks disabled' banner from it. Which bits may be switched off is OPEN pending the owner's decision: the preflight_check enum holds the list (SWITCHABLE column), and until it is decided the flight controller's refusal to clear a bit is the last word.",
+      "range_why": "proposed 0..0x3FF: ten defined bits, so a value above 0x3FF would set a bit that names no check and is refused. Default is every check on."
+    },
+    {
+      "id": "PRE_LEVEL_WARN",
+      "type": "F32",
+      "min": 1.0,
+      "max": 20.0,
+      "default": 5.0,
+      "flags": [
+        "LOCKED_WHEN_ARMED",
+        "PERSISTED"
+      ],
+      "group": 7,
+      "unit": "deg",
+      "doc": "Tilt from level, above which the preflight level check warns. Must not exceed PRE_LEVEL_FAIL; commits with the PREFLIGHT group.",
+      "range_why": "proposed 1..20 deg: below 1 deg the check warns on a vehicle resting on uneven ground and sensor noise; above 20 deg a warning would come only after the vehicle is far from level. Default 5 deg."
+    },
+    {
+      "id": "PRE_LEVEL_FAIL",
+      "type": "F32",
+      "min": 5.0,
+      "max": 30.0,
+      "default": 15.0,
+      "flags": [
+        "LOCKED_WHEN_ARMED",
+        "PERSISTED"
+      ],
+      "group": 7,
+      "unit": "deg",
+      "doc": "Tilt from level, above which the preflight level check refuses the arm. Must not be below PRE_LEVEL_WARN; commits with the PREFLIGHT group.",
+      "range_why": "proposed 5..30 deg: below 5 deg a normal pad slope would refuse the arm; above 30 deg the vehicle would be armed nearly on its side. Default 15 deg."
+    },
+    {
+      "id": "PRE_ACC_WARN",
+      "type": "F32",
+      "min": 0.2,
+      "max": 3.0,
+      "default": 1.0,
+      "flags": [
+        "LOCKED_WHEN_ARMED",
+        "PERSISTED"
+      ],
+      "group": 7,
+      "unit": "m/s2",
+      "doc": "Deviation of the accelerometer magnitude from 1 g, above which the preflight check warns. Must not exceed PRE_ACC_FAIL; commits with the PREFLIGHT group.",
+      "range_why": "proposed 0.2..3 m/s2: below 0.2 the accelerometer's own noise and temperature drift warn; above 3 m/s2 (0.3 g) a bad bias or a vehicle being moved goes unreported. Default 1.0 m/s2."
+    },
+    {
+      "id": "PRE_ACC_FAIL",
+      "type": "F32",
+      "min": 0.5,
+      "max": 5.0,
+      "default": 2.5,
+      "flags": [
+        "LOCKED_WHEN_ARMED",
+        "PERSISTED"
+      ],
+      "group": 7,
+      "unit": "m/s2",
+      "doc": "Deviation of the accelerometer magnitude from 1 g, above which the preflight check refuses the arm. Must not be below PRE_ACC_WARN; commits with the PREFLIGHT group.",
+      "range_why": "proposed 0.5..5 m/s2: below 0.5 a healthy sensor would refuse; above 5 m/s2 (0.5 g) an accelerometer that bad should never be trusted by the estimator. Default 2.5 m/s2."
+    },
+    {
+      "id": "PRE_STILL_DEG",
+      "type": "F32",
+      "min": 0.1,
+      "max": 5.0,
+      "default": 0.5,
+      "flags": [
+        "LOCKED_WHEN_ARMED",
+        "PERSISTED"
+      ],
+      "group": 0,
+      "unit": "deg",
+      "doc": "Largest attitude change allowed over the still-check window, for the preflight check that the vehicle is not being moved.",
+      "range_why": "proposed 0.1..5 deg: below 0.1 deg the estimator's own jitter fails the check; above 5 deg a vehicle that is being carried passes it. Default 0.5 deg."
+    },
+    {
+      "id": "PRE_GPS_SATS",
+      "type": "U8",
+      "min": 4,
+      "max": 20,
+      "default": 6,
+      "flags": [
+        "LOCKED_WHEN_ARMED",
+        "PERSISTED"
+      ],
+      "group": 0,
+      "unit": "",
+      "doc": "Fewest satellites the preflight GPS check accepts.",
+      "range_why": "proposed 4..20: 4 is the minimum for a 3D fix, so fewer is meaningless; above 20 many receivers in a poor sky would never pass. Default 6."
+    },
+    {
+      "id": "PRE_GPS_HACC_M",
+      "type": "F32",
+      "min": 1.0,
+      "max": 50.0,
+      "default": 5.0,
+      "flags": [
+        "LOCKED_WHEN_ARMED",
+        "PERSISTED"
+      ],
+      "group": 0,
+      "unit": "m",
+      "doc": "Largest horizontal accuracy estimate the preflight GPS check accepts.",
+      "range_why": "proposed 1..50 m: below 1 m a plain GNSS receiver without correction never passes; above 50 m the position is not usable for any position hold. Default 5 m."
     }
   ]
 }
