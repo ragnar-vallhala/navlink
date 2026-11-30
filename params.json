@@ -628,7 +628,7 @@
       ],
       "group": 0,
       "unit": "",
-      "doc": "Preflight checks that run before an arm, one bit each; a set bit = the check runs. Bit 0 link, 1 state, 2 imu, 3 level, 4 still, 5 baro, 6 battery, 7 rc, 8 gps, 9 fcarm (the preflight_check enum in dialect.json lists them). Default 0x3FF: all on. The flight controller enforces the mask and logs every switched-off check when an arm is attempted; the active mask is reported as FAILSAFE_STATUS.chk_off, and a ground station shows a standing 'N preflight checks disabled' banner from it. Which bits may be switched off is OPEN pending the owner's decision: the preflight_check enum holds the list (SWITCHABLE column), and until it is decided the flight controller's refusal to clear a bit is the last word.",
+      "doc": "Preflight checks that run before an arm, one bit each; a set bit = the check runs. Bit 0 link, 1 state, 2 imu, 3 level, 4 still, 5 baro, 6 battery, 7 rc, 8 gps, 9 fcarm (the preflight_check enum in dialect.json lists them). Default 0x3FF: all on. Level, still, baro, rc and gps may be switched off. Link, state, imu, battery and fcarm are FIXED: the flight controller treats them as always on whatever is stored (effective mask = stored | PRE_CHK_FIXED, the FIXED entry of the preflight_mask enum, 0x247). The range cannot express a bit mask, so a stored value that clears a fixed bit is not refused by the range; it simply has no effect. The flight controller enforces the mask and logs every switched-off check when an arm is attempted; FAILSAFE_STATUS.chk_off reports the cleared bits of the EFFECTIVE mask, so it never carries a fixed bit, and a ground station shows a standing 'N preflight checks disabled' banner from it.",
       "range_why": "proposed 0..0x3FF: ten defined bits, so a value above 0x3FF would set a bit that names no check and is refused. Default is every check on."
     },
     {
@@ -692,9 +692,9 @@
       "range_why": "proposed 0.5..5 m/s2: below 0.5 a healthy sensor would refuse; above 5 m/s2 (0.5 g) an accelerometer that bad should never be trusted by the estimator. Default 2.5 m/s2."
     },
     {
-      "id": "PRE_STILL_DEG",
+      "id": "PRE_STILL_DPS",
       "type": "F32",
-      "min": 0.1,
+      "min": 0.2,
       "max": 5.0,
       "default": 0.5,
       "flags": [
@@ -702,9 +702,9 @@
         "PERSISTED"
       ],
       "group": 0,
-      "unit": "deg",
-      "doc": "Largest attitude change allowed over the still-check window, for the preflight check that the vehicle is not being moved.",
-      "range_why": "proposed 0.1..5 deg: below 0.1 deg the estimator's own jitter fails the check; above 5 deg a vehicle that is being carried passes it. Default 0.5 deg."
+      "unit": "deg/s",
+      "doc": "Largest gyro rate magnitude over the still window, for the preflight check that the vehicle is not being moved.",
+      "range_why": "proposed 0.2..5 deg/s: below 0.2 deg/s the gyro's own noise and bias fail the check on a vehicle at rest; above 5 deg/s a vehicle that is being carried or handled passes it. Default 0.5 deg/s."
     },
     {
       "id": "PRE_GPS_SATS",

@@ -534,6 +534,10 @@ int main(void) {
     navlink_failsafe_status_pack(pl, &w);
     assert(navlink_failsafe_status_encode(fr, &m, 4, 1, 1) > 0u && fr[2] == 7u);
     assert(pl[5] == 0x10 && pl[6] == 0x01);
+    /* the fixed preflight checks: link, state, imu, battery, fcarm */
+    assert(NAVLINK_PREFLIGHT_MASK_FIXED == 0x247u);
+    assert(NAVLINK_PREFLIGHT_MASK_FIXED == (NAVLINK_PREFLIGHT_CHECK_LINK | NAVLINK_PREFLIGHT_CHECK_STATE |
+           NAVLINK_PREFLIGHT_CHECK_IMU | NAVLINK_PREFLIGHT_CHECK_BATTERY | NAVLINK_PREFLIGHT_CHECK_FCARM));
   }
 
   /* GPS_RAW: NAV-PVT units, wire order and size, a negative value, round trip. */

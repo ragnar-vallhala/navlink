@@ -260,7 +260,7 @@
     },
     "preflight_check": {
       "section": "flight.state",
-      "doc": "Bit layout of the preflight check mask: the parameter PRE_CHK_EN (a bit set = the check runs) and FAILSAFE_STATUS.chk_off (a bit set = the check is switched off). This is the one place that says which checks may be switched off, so a change of that decision is an edit of the SWITCHABLE column here and nowhere else. SWITCHABLE: yes = the flight controller accepts clearing the bit; no = it refuses; undecided = the owner has not decided, and until he does the flight controller's refusal is the last word. Bit, check, SWITCHABLE: 0 LINK undecided; 1 STATE undecided; 2 IMU yes; 3 LEVEL yes; 4 STILL yes; 5 BARO yes; 6 BATTERY yes; 7 RC yes; 8 GPS yes; 9 FCARM undecided. The flight controller, not this file, enforces the set: a write that clears a bit it refuses is DENIED, and a check that is switched off is logged when an arm is attempted. The list can grow at the end (bit 10 and up); a bit a consumer does not know is counted but not named.",
+      "doc": "Bit layout of the preflight check mask: the parameter PRE_CHK_EN (a bit set = the check runs) and FAILSAFE_STATUS.chk_off (a bit set = the check is switched off). This is the one place that says which checks may be switched off. SWITCHABLE yes = the flight controller accepts clearing the bit; no = the check is FIXED and always runs (the FIXED entry of preflight_mask is the OR of the no rows, and a test keeps the two equal). Bit, check, SWITCHABLE: 0 LINK no; 1 STATE no; 2 IMU no; 3 LEVEL yes; 4 STILL yes; 5 BARO yes; 6 BATTERY no; 7 RC yes; 8 GPS yes; 9 FCARM no. The flight controller enforces it: the effective mask is stored | FIXED, a fixed bit is never reported in chk_off, and a check that is switched off is logged when an arm is attempted. The list can grow at the end (bit 10 and up); a bit a consumer does not know is counted but not named.",
       "entries": [
         { "name": "NONE",    "value": 0 },
         { "name": "LINK",    "value": 1 },
@@ -273,6 +273,13 @@
         { "name": "RC",      "value": 128 },
         { "name": "GPS",     "value": 256 },
         { "name": "FCARM",   "value": 512 }
+      ]
+    },
+    "preflight_mask": {
+      "section": "flight.state",
+      "doc": "Constant masks over the preflight_check bits. FIXED: the checks that cannot be switched off (link, state, imu, battery, fcarm); the flight controller uses stored | FIXED as the effective PRE_CHK_EN. It is the OR of the SWITCHABLE = no rows of preflight_check.",
+      "entries": [
+        { "name": "FIXED", "value": 583 }
       ]
     },
     "arm_refusal": {

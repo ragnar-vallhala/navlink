@@ -873,6 +873,12 @@ class TestFailsafeStatus(unittest.TestCase):
     def test_capability_bit_is_advertised_by_name(self):
         self.assertEqual(self._enum("capability")["FAILSAFE_STATUS"], 1)
 
+    def test_preflight_fixed_mask_constant(self):
+        self.assertEqual(self._enum("preflight_mask")["FIXED"], 0x247)
+        e = self._enum("preflight_check")
+        self.assertEqual(0x247, e["LINK"] | e["STATE"] | e["IMU"] | e["BATTERY"] | e["FCARM"])
+        self.assertEqual(int(nl.PreflightMask.FIXED), 0x247)
+
     def test_chk_off_is_a_trailing_extension(self):
         base = nl.FailsafeStatus(batt_level=2, land_cause=5, flags=1, arm_refusal=7, cells=3)
         self.assertEqual(base.pack(), bytes([2, 5, 1, 7, 3, 0, 0]))
