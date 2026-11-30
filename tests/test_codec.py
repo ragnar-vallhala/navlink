@@ -804,7 +804,7 @@ class TestFailsafeStatus(unittest.TestCase):
                               flags=nl.FailsafeFlags.LANDING, arm_refusal=7, cells=3)
         b = m.pack()
         self.assertEqual(nl.FailsafeStatus.MSGID, 1051)
-        self.assertEqual(b, bytes([2, 5, 1, 7, 3]))
+        self.assertEqual(b, bytes([2, 5, 1, 7, 3, 0, 0]))   # chk_off is the 2-byte extension
 
     def test_round_trip_through_the_parser(self):
         got = []
@@ -872,6 +872,37 @@ class TestFailsafeStatus(unittest.TestCase):
 
     def test_capability_bit_is_advertised_by_name(self):
         self.assertEqual(self._enum("capability")["FAILSAFE_STATUS"], 1)
+
+    def test_preflight_fixed_mask_constant(self):
+        self.assertEqual(self._enum("preflight_mask")["FIXED"], 0x247)
+        e = self._enum("preflight_check")
+        self.assertEqual(0x247, e["LINK"] | e["STATE"] | e["IMU"] | e["BATTERY"] | e["FCARM"])
+        self.assertEqual(int(nl.PreflightMask.FIXED), 0x247)
+
+    def test_chk_off_is_a_trailing_extension(self):
+        base = nl.FailsafeStatus(batt_level=2, land_cause=5, flags=1, arm_refusal=7, cells=3)
+        self.assertEqual(base.pack(), bytes([2, 5, 1, 7, 3, 0, 0]))
+        # none disabled: the zero tail is truncated off the frame, so it is the 5-byte frame
+        self.assertEqual(nl.encode(base, seq=1, sysid=1, compid=1)[2], 5)
+        m = nl.FailsafeStatus(batt_level=2, land_cause=5, flags=1, arm_refusal=7, cells=3,
+                              chk_off=0x110)
+        self.assertEqual(m.pack(), bytes([2, 5, 1, 7, 3, 0x10, 0x01]))
+        self.assertEqual(nl.encode(m, seq=1, sysid=1, compid=1)[2], 7)
+        self.assertEqual(nl.FailsafeStatus.unpack(m.pack()).chk_off, 0x110)
+        # a sender that predates the field: the base bytes read as "none disabled"
+        self.assertEqual(nl.FailsafeStatus.unpack(bytes([2, 5, 1, 7, 3])).chk_off, 0)
+        # it does not enter CRC_EXTRA, so an old peer still accepts the frame
+        msg = next(x for x in DIALECT["messages"] if x["name"] == "FAILSAFE_STATUS")
+        f = next(x for x in msg["fields"] if x["name"] == "chk_off")
+        self.assertTrue(f.get("extension"))
+        self.assertEqual(f["index"], 5)
+
+    def test_preflight_check_bits_are_fixed_single_bits(self):
+        e = self._enum("preflight_check")
+        self.assertEqual([e[k] for k in ("LINK", "STATE", "IMU", "LEVEL", "STILL", "BARO",
+                                         "BATTERY", "RC", "GPS", "FCARM")],
+                         [1 << i for i in range(10)])
+        self.assertEqual(e["NONE"], 0)
 
     def test_a_truncated_frame_reads_missing_fields_as_zero(self):
         # senders trim trailing zero bytes; a level-0 / cause-0 status is short

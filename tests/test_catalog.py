@@ -35,6 +35,8 @@ import navlink_msgs as nl  # noqa: E402
 
 with open(os.path.join(ROOT, "params.json")) as fh:
     REAL = json.load(fh)
+with open(os.path.join(ROOT, "dialect.json")) as fh:
+    DIALECT = json.load(fh)
 
 
 def entry(**kw):
@@ -106,6 +108,130 @@ class TestShippedCatalog(unittest.TestCase):
         self.assertIn(f"NAVLINK_PARAM_COUNT {len(r['params'])}u", h)
         self.assertIn(f"0x{r['table_crc']:08X}u", h)
         self.assertEqual(c.count("{ \""), len(r["params"]))
+
+
+# The table the 4.2.0 release shipped: 39 entries. The order is the wire index, so
+# these ids sit at these indices for good, and their own CRC is pinned.
+RELEASED_COUNT = 39
+RELEASED_LAST = ("MOT_SPIN4", 38)
+PREFIX_CRC_4_2_0 = 0x47375A20
+
+
+def _crc_of_prefix(n):
+    return catalog.table_crc({"params": REAL["params"][:n]})
+
+
+class TestAppendOnly(unittest.TestCase):
+    def test_released_entries_keep_their_index(self):
+        ids = [p["id"] for p in REAL["params"]]
+        self.assertEqual(ids[0], "SYS_PTBL_CRC")
+        self.assertEqual(ids[RELEASED_LAST[1]], RELEASED_LAST[0])
+        self.assertEqual(ids[RELEASED_COUNT - 1], RELEASED_LAST[0])
+
+    def test_released_prefix_crc_is_unchanged(self):
+        # computed from the 4.2.0 params.json; an edit, reorder or reinsertion in the
+        # first 39 entries changes it
+        self.assertEqual(_crc_of_prefix(RELEASED_COUNT), PREFIX_CRC_4_2_0)
+
+    def test_new_entries_are_appended_in_order(self):
+        ids = [p["id"] for p in REAL["params"][RELEASED_COUNT:]]
+        self.assertEqual(ids[:8], ["PRE_CHK_EN", "PRE_LEVEL_WARN", "PRE_LEVEL_FAIL",
+                                   "PRE_ACC_WARN", "PRE_ACC_FAIL", "PRE_STILL_DPS",
+                                   "PRE_GPS_SATS", "PRE_GPS_HACC_M"])
+
+
+class TestPreflight(unittest.TestCase):
+    P = {p["id"]: p for p in REAL["params"]}
+    INDEX = {p["id"]: i for i, p in enumerate(REAL["params"])}
+    # id: (type, min, max, default)
+    SPEC = {
+        "PRE_CHK_EN":     ("U32", 0, 0x3FF, 0x3FF),
+        "PRE_LEVEL_WARN": ("F32", 1.0, 20.0, 5.0),
+        "PRE_LEVEL_FAIL": ("F32", 5.0, 30.0, 15.0),
+        "PRE_ACC_WARN":   ("F32", 0.2, 3.0, 1.0),
+        "PRE_ACC_FAIL":   ("F32", 0.5, 5.0, 2.5),
+        "PRE_STILL_DPS":  ("F32", 0.2, 5.0, 0.5),
+        "PRE_GPS_SATS":   ("U8", 4, 20, 6),
+        "PRE_GPS_HACC_M": ("F32", 1.0, 50.0, 5.0),
+    }
+
+    def test_type_range_default(self):
+        for pid, (t, lo, hi, d) in self.SPEC.items():
+            p = self.P[pid]
+            self.assertEqual((p["type"], p["min"], p["max"], p["default"]), (t, lo, hi, d), pid)
+
+    def test_flags_and_wire_index(self):
+        for n, pid in enumerate(self.SPEC):
+            self.assertEqual(self.INDEX[pid], RELEASED_COUNT + n, pid)
+            self.assertEqual(sorted(self.P[pid]["flags"]), ["LOCKED_WHEN_ARMED", "PERSISTED"])
+
+    def test_ranges_are_marked_proposed(self):
+        for pid in self.SPEC:
+            self.assertIn("proposed", self.P[pid]["range_why"], pid)
+
+    def test_pairs_commit_together_in_one_group(self):
+        g = {self.P[x]["group"] for x in ("PRE_LEVEL_WARN", "PRE_LEVEL_FAIL",
+                                          "PRE_ACC_WARN", "PRE_ACC_FAIL")}
+        self.assertEqual(len(g), 1)
+        gid = g.pop()
+        self.assertNotEqual(gid, 0)
+        self.assertEqual(REAL["groups"][str(gid)]["name"], "PREFLIGHT")
+        # no other entry joins the group
+        self.assertEqual([p["id"] for p in REAL["params"] if p.get("group") == gid],
+                         ["PRE_LEVEL_WARN", "PRE_LEVEL_FAIL", "PRE_ACC_WARN", "PRE_ACC_FAIL"])
+
+    def test_defaults_satisfy_warn_not_above_fail(self):
+        for w, f in (("PRE_LEVEL_WARN", "PRE_LEVEL_FAIL"), ("PRE_ACC_WARN", "PRE_ACC_FAIL")):
+            self.assertLessEqual(self.P[w]["default"], self.P[f]["default"])
+            # and the ranges leave room for a legal pair at both ends
+            self.assertLessEqual(self.P[w]["min"], self.P[f]["min"])
+            self.assertLessEqual(self.P[w]["max"], self.P[f]["max"])
+
+    def test_default_mask_is_every_defined_check(self):
+        e = {x["name"]: x["value"] for x in DIALECT["enums"]["preflight_check"]["entries"]}
+        every = 0
+        for v in e.values():
+            every |= v
+        self.assertEqual(self.P["PRE_CHK_EN"]["default"], every)
+        self.assertEqual(self.P["PRE_CHK_EN"]["max"], every)
+
+    def _switchable_rows(self):
+        import re
+        doc = DIALECT["enums"]["preflight_check"]["doc"]
+        rows = re.findall(r"(\d+) ([A-Z]+) (yes|no)\b", doc.split("Bit, check, SWITCHABLE:")[1])
+        return {name: (int(bit), ans) for bit, name, ans in rows}
+
+    def test_enum_is_the_one_place_for_the_switchable_set(self):
+        rows = self._switchable_rows()
+        enum = {x["name"]: x["value"] for x in DIALECT["enums"]["preflight_check"]["entries"]}
+        self.assertEqual({k: 1 << v[0] for k, v in rows.items()},
+                         {k: v for k, v in enum.items() if k != "NONE"})
+        self.assertEqual({k for k, v in rows.items() if v[1] == "yes"},
+                         {"LEVEL", "STILL", "BARO", "RC", "GPS"})
+        self.assertNotIn("undecided", DIALECT["enums"]["preflight_check"]["doc"])
+
+    def test_fixed_mask_matches_the_non_switchable_rows(self):
+        rows = self._switchable_rows()
+        fixed = 0
+        for name, (bit, ans) in rows.items():
+            if ans == "no":
+                fixed |= 1 << bit
+        masks = {x["name"]: x["value"] for x in DIALECT["enums"]["preflight_mask"]["entries"]}
+        self.assertEqual(masks["FIXED"], fixed)
+        self.assertEqual(fixed, 0x247)
+        # a fixed bit is never switchable, so the default (all on) already contains it
+        self.assertEqual(self.P["PRE_CHK_EN"]["default"] & fixed, fixed)
+        self.assertEqual(int(nl.PreflightMask.FIXED), 0x247)
+
+    def test_param_doc_states_the_fixed_rule(self):
+        d = self.P["PRE_CHK_EN"]["doc"]
+        for words in ("stored | PRE_CHK_FIXED", "FIXED", "EFFECTIVE", "chk_off"):
+            self.assertIn(words, d)
+
+    def test_raw_words(self):
+        self.assertEqual(catalog.raw_u32("U32", 0x3FF), 0x3FF)
+        self.assertEqual(catalog.raw_u32("U8", 6), 6)
+        self.assertEqual(catalog.raw_u32("F32", 0.5), struct.unpack("<I", struct.pack("<f", 0.5))[0])
 
 
 class TestRangesAreNotLoopOff(unittest.TestCase):
