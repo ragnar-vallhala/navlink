@@ -509,7 +509,7 @@ int main(void) {
     memset(pl, 0xAA, sizeof pl);
     navlink_failsafe_status_pack(pl, &w);
     assert(NAVLINK_MSGID_FAILSAFE_STATUS == 1051u);
-    assert(NAVLINK_WIRE_SIZE_FAILSAFE_STATUS == 5u);
+    assert(NAVLINK_WIRE_SIZE_FAILSAFE_STATUS == 7u); /* 5 core + chk_off extension */
     assert(pl[0] == 2 && pl[1] == 5 && pl[2] == 9 && pl[3] == 7 && pl[4] == 3);
     uint8_t fr[NAVLINK_MAX_FRAME];
     size_t n = navlink_failsafe_status_encode(fr, &m, 3, 1, 1);
@@ -526,6 +526,14 @@ int main(void) {
     assert(cap.m.flags == 9);
     assert(NAVLINK_FAILSAFE_FLAGS_GPS_UNTRUSTED == 8u);
     assert(NAVLINK_CAPABILITY_FAILSAFE_STATUS == 1u);
+    /* chk_off is a trailing extension: zero (none disabled) is truncated off the
+       wire, and a frame from a sender that predates it reads as 0. */
+    assert(n >= 5u && fr[2] == 5u); /* none disabled: the zero tail is not on the wire */
+    m.chk_off = NAVLINK_PREFLIGHT_CHECK_STILL | NAVLINK_PREFLIGHT_CHECK_GPS;
+    navlink_failsafe_status_from_aligned(&w, &m);
+    navlink_failsafe_status_pack(pl, &w);
+    assert(navlink_failsafe_status_encode(fr, &m, 4, 1, 1) > 0u && fr[2] == 7u);
+    assert(pl[5] == 0x10 && pl[6] == 0x01);
   }
 
   /* GPS_RAW: NAV-PVT units, wire order and size, a negative value, round trip. */

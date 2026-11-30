@@ -258,6 +258,23 @@
         { "name": "TIME_ONLY",       "value": 5 }
       ]
     },
+    "preflight_check": {
+      "section": "flight.state",
+      "doc": "Bit layout of the preflight check mask: the parameter PRE_CHK_EN (a bit set = the check runs) and FAILSAFE_STATUS.chk_off (a bit set = the check is switched off). This is the one place that says which checks may be switched off, so a change of that decision is an edit of the SWITCHABLE column here and nowhere else. SWITCHABLE: yes = the flight controller accepts clearing the bit; no = it refuses; undecided = the owner has not decided, and until he does the flight controller's refusal is the last word. Bit, check, SWITCHABLE: 0 LINK undecided; 1 STATE undecided; 2 IMU yes; 3 LEVEL yes; 4 STILL yes; 5 BARO yes; 6 BATTERY yes; 7 RC yes; 8 GPS yes; 9 FCARM undecided. The flight controller, not this file, enforces the set: a write that clears a bit it refuses is DENIED, and a check that is switched off is logged when an arm is attempted. The list can grow at the end (bit 10 and up); a bit a consumer does not know is counted but not named.",
+      "entries": [
+        { "name": "NONE",    "value": 0 },
+        { "name": "LINK",    "value": 1 },
+        { "name": "STATE",   "value": 2 },
+        { "name": "IMU",     "value": 4 },
+        { "name": "LEVEL",   "value": 8 },
+        { "name": "STILL",   "value": 16 },
+        { "name": "BARO",    "value": 32 },
+        { "name": "BATTERY", "value": 64 },
+        { "name": "RC",      "value": 128 },
+        { "name": "GPS",     "value": 256 },
+        { "name": "FCARM",   "value": 512 }
+      ]
+    },
     "arm_refusal": {
       "section": "flight.state",
       "doc": "FAILSAFE_STATUS.arm_refusal: why an arm request would be refused right now, the first reason found. 0 = nothing refuses it. The list can grow at the end; a value a consumer does not know is shown as 'refused, reason unknown', not as OK.",
@@ -709,13 +726,15 @@
     },
     {
       "msgid": 1051, "name": "FAILSAFE_STATUS", "section": "flight.state",
-      "doc": "What the flight controller's own safety logic has decided, so a ground station can show it: the low-battery level, why it is landing by itself, and why an arm request would be refused. A decision, not a measurement (the pack voltage is BATTERY). Sent about 1 Hz and once more at each change. A ground station that has never received one shows 'unknown', not 'OK': an older flight controller does not send it (HEARTBEAT.capabilities bit FAILSAFE_STATUS says this one does). cells is the pack's cell count as a board constant of the flight controller (0 = no pack expected, the battery logic is off); it is what makes per-cell volts of BATTERY.voltage meaningful.",
+      "doc": "What the flight controller's own safety logic has decided, so a ground station can show it: the low-battery level, why it is landing by itself, and why an arm request would be refused. A decision, not a measurement (the pack voltage is BATTERY). Sent about 1 Hz and once more at each change. A ground station that has never received one shows 'unknown', not 'OK': an older flight controller does not send it (HEARTBEAT.capabilities bit FAILSAFE_STATUS says this one does). cells is the pack's cell count as a board constant of the flight controller (0 = no pack expected, the battery logic is off); it is what makes per-cell volts of BATTERY.voltage meaningful. chk_off (a trailing extension) lists the preflight checks that are switched off (see the preflight_check enum); an older flight controller sends 0, meaning none.",
       "fields": [
         { "index": 0, "name": "batt_level",  "type": "u8", "enum": "batt_level" },
         { "index": 1, "name": "land_cause",  "type": "u8", "enum": "landing_cause" },
         { "index": 2, "name": "flags",       "type": "u8", "enum": "failsafe_flags" },
         { "index": 3, "name": "arm_refusal", "type": "u8", "enum": "arm_refusal" },
-        { "index": 4, "name": "cells",       "type": "u8", "doc": "pack cell count of the board, 0 = battery logic off" }
+        { "index": 4, "name": "cells",       "type": "u8", "doc": "pack cell count of the board, 0 = battery logic off" },
+        { "index": 5, "name": "chk_off",     "type": "u16", "enum": "preflight_check", "extension": true,
+          "doc": "preflight checks switched OFF right now: the bits of PRE_CHK_EN that are clear, in the preflight_check bit layout, limited to the defined bits. 0 = every check is on. It is the inverse of the parameter on purpose: 0 from a flight controller that predates this field means 'none disabled', so an old peer never shows a false 'checks disabled' banner. A ground station shows a standing 'N preflight checks disabled' banner when the count of set bits is above 0." }
       ]
     },
     {
