@@ -494,6 +494,15 @@ int main(void) {
     assert(navlink_fault_info(0) == NULL);
   }
 
+  /* arm_refusal: the FC's numbers; the preflight reasons follow BATTERY_LOW. */
+  assert(NAVLINK_ARM_REFUSAL_BATTERY_LOW == 7);
+  assert(NAVLINK_ARM_REFUSAL_NOT_LEVEL == 8);
+  assert(NAVLINK_ARM_REFUSAL_ACC_MAGNITUDE == 9);
+  assert(NAVLINK_ARM_REFUSAL_NOT_STILL == 10);
+  assert(NAVLINK_ARM_REFUSAL_NO_BARO == 11);
+  assert(NAVLINK_ARM_REFUSAL_GYRO_OFFSET == 12);
+  assert(NAVLINK_ARM_REFUSAL_PREFLIGHT_STARTING == 13);
+
   /* FAILSAFE_STATUS: wire order, size, frame round-trip. */
   {
     navlink_failsafe_status_t m;
