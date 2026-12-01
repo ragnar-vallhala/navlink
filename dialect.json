@@ -293,7 +293,13 @@
         { "name": "ESTIMATOR_DEGRADED",  "value": 4 },
         { "name": "NO_INITIAL_ESTIMATE", "value": 5 },
         { "name": "NO_IMU_SAMPLES",      "value": 6 },
-        { "name": "BATTERY_LOW",         "value": 7 }
+        { "name": "BATTERY_LOW",         "value": 7 },
+        { "name": "NOT_LEVEL",           "value": 8 },
+        { "name": "ACC_MAGNITUDE",       "value": 9 },
+        { "name": "NOT_STILL",           "value": 10 },
+        { "name": "NO_BARO",             "value": 11 },
+        { "name": "GYRO_OFFSET",         "value": 12 },
+        { "name": "PREFLIGHT_STARTING",  "value": 13 }
       ]
     },
     "capability": {

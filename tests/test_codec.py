@@ -862,6 +862,19 @@ class TestFailsafeStatus(unittest.TestCase):
         self.assertEqual(ar["NONE"], 0)
         self.assertEqual(len(set(ar.values())), len(ar))
 
+    def test_arm_refusal_values_match_the_firmware_numbers(self):
+        # The FC sends these numbers (vayu firmware/include/comm/failsafe_status.h)
+        # and checks the first seven against this table; the preflight reasons
+        # follow, appended at the end so no earlier value moves.
+        ar = self._enum("arm_refusal")
+        want = ["NONE", "SWITCH_NOT_DOWN", "THROTTLE_NOT_MIN", "NO_RC_SIGNAL",
+                "ESTIMATOR_DEGRADED", "NO_INITIAL_ESTIMATE", "NO_IMU_SAMPLES",
+                "BATTERY_LOW", "NOT_LEVEL", "ACC_MAGNITUDE", "NOT_STILL",
+                "NO_BARO", "GYRO_OFFSET", "PREFLIGHT_STARTING"]
+        self.assertEqual([ar[k] for k in want], list(range(len(want))))
+        self.assertEqual(len(ar), len(want))  # nothing unnamed in between
+        self.assertEqual(int(nl.ArmRefusal.PREFLIGHT_STARTING), 13)
+
     def test_fields_are_bound_to_their_enums(self):
         msg = next(m for m in DIALECT["messages"] if m["name"] == "FAILSAFE_STATUS")
         bound = {f["name"]: f.get("enum") for f in msg["fields"]}
