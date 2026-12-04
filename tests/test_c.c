@@ -502,6 +502,7 @@ int main(void) {
   assert(NAVLINK_ARM_REFUSAL_NO_BARO == 11);
   assert(NAVLINK_ARM_REFUSAL_GYRO_OFFSET == 12);
   assert(NAVLINK_ARM_REFUSAL_PREFLIGHT_STARTING == 13);
+  assert(NAVLINK_ARM_REFUSAL_GPS_NOT_READY == 14);
 
   /* FAILSAFE_STATUS: wire order, size, frame round-trip. */
   {

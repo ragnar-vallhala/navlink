@@ -299,7 +299,8 @@
         { "name": "NOT_STILL",           "value": 10 },
         { "name": "NO_BARO",             "value": 11 },
         { "name": "GYRO_OFFSET",         "value": 12 },
-        { "name": "PREFLIGHT_STARTING",  "value": 13 }
+        { "name": "PREFLIGHT_STARTING",  "value": 13 },
+        { "name": "GPS_NOT_READY",       "value": 14 }
       ]
     },
     "capability": {

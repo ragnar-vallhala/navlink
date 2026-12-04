@@ -870,10 +870,11 @@ class TestFailsafeStatus(unittest.TestCase):
         want = ["NONE", "SWITCH_NOT_DOWN", "THROTTLE_NOT_MIN", "NO_RC_SIGNAL",
                 "ESTIMATOR_DEGRADED", "NO_INITIAL_ESTIMATE", "NO_IMU_SAMPLES",
                 "BATTERY_LOW", "NOT_LEVEL", "ACC_MAGNITUDE", "NOT_STILL",
-                "NO_BARO", "GYRO_OFFSET", "PREFLIGHT_STARTING"]
+                "NO_BARO", "GYRO_OFFSET", "PREFLIGHT_STARTING", "GPS_NOT_READY"]
         self.assertEqual([ar[k] for k in want], list(range(len(want))))
         self.assertEqual(len(ar), len(want))  # nothing unnamed in between
         self.assertEqual(int(nl.ArmRefusal.PREFLIGHT_STARTING), 13)
+        self.assertEqual(int(nl.ArmRefusal.GPS_NOT_READY), 14)
 
     def test_fields_are_bound_to_their_enums(self):
         msg = next(m for m in DIALECT["messages"] if m["name"] == "FAILSAFE_STATUS")
