@@ -140,6 +140,70 @@ class TestAppendOnly(unittest.TestCase):
                                    "PRE_GPS_SATS", "PRE_GPS_HACC_M"])
 
 
+class TestRtl(unittest.TestCase):
+    P = {p["id"]: p for p in REAL["params"]}
+    INDEX = {p["id"]: i for i, p in enumerate(REAL["params"])}
+    # id: (type, min, max, default); the defaults are the firmware's compiled values
+    SPEC = {
+        "RTL_CLIMB_RATE":  ("F32", 0.1, 2.0, 0.6),
+        "RTL_FAR_M":       ("F32", 5.0, 100.0, 20.0),
+        "RTL_CLIMB_TMO_S": ("F32", 5.0, 120.0, 20.0),
+        "RTL_WAIT_S":      ("F32", 2.0, 60.0, 10.0),
+        "RTL_ALIGN_MAX_S": ("F32", 4.0, 60.0, 12.0),
+        "RTL_WALL_S":      ("F32", 60.0, 3600.0, 600.0),
+        "RTL_STUCK_S":     ("F32", 10.0, 120.0, 30.0),
+        "RTL_LAND_HI_M":   ("F32", 2.0, 10.0, 3.0),
+        "RTL_LAND_LO_M":   ("F32", 0.5, 5.0, 2.0),
+    }
+    FIRST = RELEASED_COUNT + 8  # after the eight preflight entries
+
+    def test_appended_after_the_preflight_entries_in_order(self):
+        for n, pid in enumerate(self.SPEC):
+            self.assertEqual(self.INDEX[pid], self.FIRST + n, pid)
+        self.assertEqual(len(REAL["params"]), self.FIRST + len(self.SPEC))
+
+    def test_type_range_default(self):
+        for pid, (t, lo, hi, d) in self.SPEC.items():
+            p = self.P[pid]
+            self.assertEqual((p["type"], p["min"], p["max"], p["default"]), (t, lo, hi, d), pid)
+
+    def test_flags_and_proposed_ranges(self):
+        for pid in self.SPEC:
+            self.assertEqual(sorted(self.P[pid]["flags"]), ["LOCKED_WHEN_ARMED", "PERSISTED"])
+            self.assertIn("proposed", self.P[pid]["range_why"], pid)
+
+    def test_every_default_is_inside_its_range(self):
+        for pid, (_, lo, hi, d) in self.SPEC.items():
+            self.assertTrue(lo <= d <= hi, pid)
+
+    def test_wall_range_is_under_the_firmware_timer_limit(self):
+        # rtl_sm refuses a timer above 4000 s
+        for pid in ("RTL_CLIMB_TMO_S", "RTL_WAIT_S", "RTL_ALIGN_MAX_S", "RTL_WALL_S",
+                    "RTL_STUCK_S"):
+            self.assertLessEqual(self.P[pid]["max"], 4000.0, pid)
+
+    def test_land_heights_commit_together_in_one_group(self):
+        g = {self.P[x]["group"] for x in ("RTL_LAND_HI_M", "RTL_LAND_LO_M")}
+        self.assertEqual(len(g), 1)
+        gid = g.pop()
+        self.assertNotEqual(gid, 0)
+        self.assertEqual(REAL["groups"][str(gid)]["name"], "RTL_LAND")
+        self.assertEqual([p["id"] for p in REAL["params"] if p.get("group") == gid],
+                         ["RTL_LAND_HI_M", "RTL_LAND_LO_M"])
+
+    def test_land_defaults_and_ranges_leave_room_for_hi_above_lo(self):
+        hi, lo = self.P["RTL_LAND_HI_M"], self.P["RTL_LAND_LO_M"]
+        self.assertGreater(hi["default"], lo["default"])
+        self.assertLessEqual(lo["min"], hi["min"])
+        self.assertLessEqual(lo["max"], hi["max"])
+        self.assertGreater(hi["max"], lo["min"])
+
+    def test_only_the_land_pair_is_grouped(self):
+        for pid in self.SPEC:
+            if pid not in ("RTL_LAND_HI_M", "RTL_LAND_LO_M"):
+                self.assertEqual(self.P[pid]["group"], 0, pid)
+
+
 class TestPreflight(unittest.TestCase):
     P = {p["id"]: p for p in REAL["params"]}
     INDEX = {p["id"]: i for i, p in enumerate(REAL["params"])}
