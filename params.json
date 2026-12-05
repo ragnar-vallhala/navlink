@@ -29,6 +29,10 @@
     "7": {
       "name": "PREFLIGHT",
       "doc": "Preflight level and accelerometer-magnitude limits. Each warn limit must stay at or below its fail limit, so the warn and fail of both pairs commit together: a half-written pair is never live. The flight controller refuses a commit with warn above fail."
+    },
+    "8": {
+      "name": "RTL_LAND",
+      "doc": "Return-to-launch landing lean-raise heights. The raise starts below RTL_LAND_HI_M and is complete at RTL_LAND_LO_M, so the high height must stay above the low one: the two commit together and a half-written pair is never live. The flight controller refuses a commit with RTL_LAND_HI_M not above RTL_LAND_LO_M."
     }
   },
   "params": [
@@ -735,6 +739,141 @@
       "unit": "m",
       "doc": "Largest horizontal accuracy estimate the preflight GPS check accepts.",
       "range_why": "proposed 1..50 m: below 1 m a plain GNSS receiver without correction never passes; above 50 m the position is not usable for any position hold. Default 5 m."
+    },
+    {
+      "id": "RTL_CLIMB_RATE",
+      "type": "F32",
+      "min": 0.1,
+      "max": 2.0,
+      "default": 0.6,
+      "flags": [
+        "LOCKED_WHEN_ARMED",
+        "PERSISTED"
+      ],
+      "group": 0,
+      "unit": "m/s",
+      "doc": "Vertical rate the return-to-launch climb is assumed to make. It sets the climb time wall (target climb over this rate, with slack): a vehicle that climbs slower than this is timed out too early. Default is the height controller's climb limit.",
+      "range_why": "proposed 0.1..2 m/s: below 0.1 m/s the wall grows past any useful climb; above 2 m/s the wall would be shorter than a normal climb needs. Default 0.6 m/s, the compiled value."
+    },
+    {
+      "id": "RTL_FAR_M",
+      "type": "F32",
+      "min": 5.0,
+      "max": 100.0,
+      "default": 20.0,
+      "flags": [
+        "LOCKED_WHEN_ARMED",
+        "PERSISTED"
+      ],
+      "group": 0,
+      "unit": "m",
+      "doc": "Distance from home above which the return flight is on the far profile. The position controller's own far distance must equal it; the flight controller applies one value to both.",
+      "range_why": "proposed 5..100 m: below 5 m the whole of a small flight counts as far; above 100 m a far leg is treated as near. Default 20 m, the compiled value."
+    },
+    {
+      "id": "RTL_CLIMB_TMO_S",
+      "type": "F32",
+      "min": 5.0,
+      "max": 120.0,
+      "default": 20.0,
+      "flags": [
+        "LOCKED_WHEN_ARMED",
+        "PERSISTED"
+      ],
+      "group": 0,
+      "unit": "s",
+      "doc": "Shortest time the return-to-launch climb is given before it is judged stuck (the wall is the larger of this and the time the climb rate needs).",
+      "range_why": "proposed 5..120 s: below 5 s a normal climb is cut off; above 120 s a stuck climb is not caught for two minutes. Default 20 s, the compiled value."
+    },
+    {
+      "id": "RTL_WAIT_S",
+      "type": "F32",
+      "min": 2.0,
+      "max": 60.0,
+      "default": 10.0,
+      "flags": [
+        "LOCKED_WHEN_ARMED",
+        "PERSISTED"
+      ],
+      "group": 0,
+      "unit": "s",
+      "doc": "How long return-to-launch waits for position or heading trust before it gives up and lands.",
+      "range_why": "proposed 2..60 s: below 2 s a brief estimator glitch ends the return; above 60 s a vehicle with no usable position flies on for a minute. Default 10 s, the compiled value."
+    },
+    {
+      "id": "RTL_ALIGN_MAX_S",
+      "type": "F32",
+      "min": 4.0,
+      "max": 60.0,
+      "default": 12.0,
+      "flags": [
+        "LOCKED_WHEN_ARMED",
+        "PERSISTED"
+      ],
+      "group": 0,
+      "unit": "s",
+      "doc": "Longest time the heading alignment turn may take; a profile that would run longer is refused.",
+      "range_why": "proposed 4..60 s: below 4 s no turn fits; above 60 s a slow turn hides a stuck yaw loop. Default 12 s, the compiled value."
+    },
+    {
+      "id": "RTL_WALL_S",
+      "type": "F32",
+      "min": 60.0,
+      "max": 3600.0,
+      "default": 600.0,
+      "flags": [
+        "LOCKED_WHEN_ARMED",
+        "PERSISTED"
+      ],
+      "group": 0,
+      "unit": "s",
+      "doc": "Limit on the whole return-to-launch, from start to touchdown.",
+      "range_why": "proposed 60..3600 s: below 60 s a return from any distance is cut off; above an hour the limit no longer protects the battery. Default 600 s, the compiled value."
+    },
+    {
+      "id": "RTL_STUCK_S",
+      "type": "F32",
+      "min": 10.0,
+      "max": 120.0,
+      "default": 30.0,
+      "flags": [
+        "LOCKED_WHEN_ARMED",
+        "PERSISTED"
+      ],
+      "group": 0,
+      "unit": "s",
+      "doc": "Time on the ground without disarming, in the last metres of the landing, after which the landing is judged stuck.",
+      "range_why": "proposed 10..120 s: below 10 s a slow touchdown is judged stuck; above 120 s a stuck landing keeps the motors on for two minutes. Default 30 s, the compiled value."
+    },
+    {
+      "id": "RTL_LAND_HI_M",
+      "type": "F32",
+      "min": 2.0,
+      "max": 10.0,
+      "default": 3.0,
+      "flags": [
+        "LOCKED_WHEN_ARMED",
+        "PERSISTED"
+      ],
+      "group": 8,
+      "unit": "m",
+      "doc": "Height below which the landing lean limit starts to rise. Must be above RTL_LAND_LO_M; commits with the RTL_LAND group.",
+      "range_why": "proposed 2..10 m: below 2 m the raise starts too late to damp a gust; above 10 m it applies for much of the descent. Default 3 m, the compiled value."
+    },
+    {
+      "id": "RTL_LAND_LO_M",
+      "type": "F32",
+      "min": 0.5,
+      "max": 5.0,
+      "default": 2.0,
+      "flags": [
+        "LOCKED_WHEN_ARMED",
+        "PERSISTED"
+      ],
+      "group": 8,
+      "unit": "m",
+      "doc": "Height at and below which the landing lean limit raise is complete. Must be below RTL_LAND_HI_M; commits with the RTL_LAND group.",
+      "range_why": "proposed 0.5..5 m: below 0.5 m the raise is never complete before touchdown; above 5 m it is complete too early. Default 2 m, the compiled value."
     }
   ]
 }
