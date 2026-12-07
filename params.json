@@ -33,6 +33,10 @@
     "8": {
       "name": "RTL_LAND",
       "doc": "Return-to-launch landing lean-raise heights. The raise starts below RTL_LAND_HI_M and is complete at RTL_LAND_LO_M, so the high height must stay above the low one: the two commit together and a half-written pair is never live. The flight controller refuses a commit with RTL_LAND_HI_M not above RTL_LAND_LO_M."
+    },
+    "9": {
+      "name": "FS_FLY",
+      "doc": "Fly-away guard distances. The window rule (FS_FLY_X_M) and the slow rule (FS_FLY_Z_M) must stay in order, with Z above X, so the three commit together and a half-written set is never live. The flight controller refuses a commit with FS_FLY_Z_M not above FS_FLY_X_M."
     }
   },
   "params": [
@@ -874,6 +878,211 @@
       "unit": "m",
       "doc": "Height at and below which the landing lean limit raise is complete. Must be below RTL_LAND_HI_M; commits with the RTL_LAND group.",
       "range_why": "proposed 0.5..5 m: below 0.5 m the raise is never complete before touchdown; above 5 m it is complete too early. Default 2 m, the compiled value."
+    },
+    {
+      "id": "FS_ACT_RC",
+      "type": "U8",
+      "min": 0,
+      "max": 4,
+      "default": 4,
+      "flags": [
+        "LOCKED_WHEN_ARMED",
+        "PERSISTED"
+      ],
+      "group": 0,
+      "unit": "",
+      "doc": "What the flight controller does when the RC link is lost (no valid frame for 1 s, or the receiver's failsafe flag): 0 WARN (a message only), 1 HOLD, 2 LAND (land here), 3 RTL (return, hold at home, then land), 4 RTL_LAND (return and land); the failsafe_action enum in dialect.json. The range is the whole list; the flight controller allows only some of it for this event (see FS_ALLOW_RC) and does not apply a value outside that set: a live write is refused, a stored one at boot is replaced by the default for this event alone.",
+      "range_why": "0..4, the whole action list. Default 4, RTL_LAND: fly home and land. Allowed: HOLD, LAND, RTL_LAND; WARN would leave a craft nobody is flying, RTL would hover at home with nobody to take it."
+    },
+    {
+      "id": "FS_ACT_GCS",
+      "type": "U8",
+      "min": 0,
+      "max": 4,
+      "default": 0,
+      "flags": [
+        "LOCKED_WHEN_ARMED",
+        "PERSISTED"
+      ],
+      "group": 0,
+      "unit": "",
+      "doc": "What the flight controller does when the ground station link is lost: 0 WARN (a message only), 1 HOLD, 2 LAND (land here), 3 RTL (return, hold at home, then land), 4 RTL_LAND (return and land); the failsafe_action enum in dialect.json. The range is the whole list; the flight controller allows only some of it for this event (see FS_ALLOW_GCS) and does not apply a value outside that set: a live write is refused, a stored one at boot is replaced by the default for this event alone.",
+      "range_why": "0..4, the whole action list. Default 0, WARN: a pilot flying on the RC link is not affected by the GCS link. The flight controller does not supervise the GCS link yet; the value is stored and has no effect until it does."
+    },
+    {
+      "id": "FS_ACT_BATT",
+      "type": "U8",
+      "min": 0,
+      "max": 4,
+      "default": 2,
+      "flags": [
+        "LOCKED_WHEN_ARMED",
+        "PERSISTED"
+      ],
+      "group": 0,
+      "unit": "",
+      "doc": "What the flight controller does when the pack falls under the LAND level (3.35 V per cell): 0 WARN (a message only), 1 HOLD, 2 LAND (land here), 3 RTL (return, hold at home, then land), 4 RTL_LAND (return and land); the failsafe_action enum in dialect.json. The range is the whole list; the flight controller allows only some of it for this event (see FS_ALLOW_BATT) and does not apply a value outside that set: a live write is refused, a stored one at boot is replaced by the default for this event alone.",
+      "range_why": "0..4, the whole action list. Default 2, LAND: land here, the behaviour before this setting existed. Allowed: WARN, LAND, RTL_LAND. The critical level (3.20 V per cell) is not set by this: it always lands."
+    },
+    {
+      "id": "FS_ACT_GPS",
+      "type": "U8",
+      "min": 0,
+      "max": 4,
+      "default": 0,
+      "flags": [
+        "LOCKED_WHEN_ARMED",
+        "PERSISTED"
+      ],
+      "group": 0,
+      "unit": "",
+      "doc": "What the flight controller does when the position is lost or untrusted in plain flight (during a return the return's own wait and landing apply): 0 WARN (a message only), 1 HOLD, 2 LAND (land here), 3 RTL (return, hold at home, then land), 4 RTL_LAND (return and land); the failsafe_action enum in dialect.json. The range is the whole list; the flight controller allows only some of it for this event (see FS_ALLOW_GPS) and does not apply a value outside that set: a live write is refused, a stored one at boot is replaced by the default for this event alone.",
+      "range_why": "0..4, the whole action list. Default 0, WARN: angle mode does not need a position. Allowed: WARN, LAND; HOLD and the returns need the position that was just lost."
+    },
+    {
+      "id": "FS_ACT_FENCE",
+      "type": "U8",
+      "min": 0,
+      "max": 4,
+      "default": 0,
+      "flags": [
+        "LOCKED_WHEN_ARMED",
+        "PERSISTED"
+      ],
+      "group": 0,
+      "unit": "",
+      "doc": "What the flight controller does when the craft leaves the allowed area: 0 WARN (a message only), 1 HOLD, 2 LAND (land here), 3 RTL (return, hold at home, then land), 4 RTL_LAND (return and land); the failsafe_action enum in dialect.json. The range is the whole list; the flight controller allows only some of it for this event (see FS_ALLOW_FENCE) and does not apply a value outside that set: a live write is refused, a stored one at boot is replaced by the default for this event alone.",
+      "range_why": "0..4, the whole action list. Default 0, WARN. The flight controller has no fence data yet; the value is stored and has no effect until it does."
+    },
+    {
+      "id": "FS_HOLD_S",
+      "type": "F32",
+      "min": 5.0,
+      "max": 120.0,
+      "default": 20.0,
+      "flags": [
+        "LOCKED_WHEN_ARMED",
+        "PERSISTED"
+      ],
+      "group": 0,
+      "unit": "s",
+      "doc": "How long a HOLD, or the hold at home of an RTL, lasts before the craft lands. No setting leaves the craft hovering until the battery decides.",
+      "range_why": "proposed 5..120 s: below 5 s a hold is not a hold; above 120 s a hover spends a meaningful part of a small pack. Default 20 s."
+    },
+    {
+      "id": "FS_FLY_X_M",
+      "type": "F32",
+      "min": 10.0,
+      "max": 200.0,
+      "default": 30.0,
+      "flags": [
+        "LOCKED_WHEN_ARMED",
+        "PERSISTED"
+      ],
+      "group": 9,
+      "unit": "m",
+      "doc": "Fly-away guard, window rule: in the cruise leg of a return, a growth of the distance to home of more than this within FS_FLY_Y_S seconds (above the lowest distance in that window) gives up the return and lands where the craft is. Commits with the FS_FLY group.",
+      "range_why": "proposed 10..200 m: below 10 m a gust in a return trips it; above 200 m a fly-away is far gone. Default 30 m, a proposal to be settled against the wind rows."
+    },
+    {
+      "id": "FS_FLY_Y_S",
+      "type": "F32",
+      "min": 2.0,
+      "max": 60.0,
+      "default": 10.0,
+      "flags": [
+        "LOCKED_WHEN_ARMED",
+        "PERSISTED"
+      ],
+      "group": 9,
+      "unit": "s",
+      "doc": "Fly-away guard, window rule: the length of the window of FS_FLY_X_M.",
+      "range_why": "proposed 2..60 s: below 2 s the window is shorter than the estimator's own noise settles; above 60 s the rule is the slow rule's job. Default 10 s."
+    },
+    {
+      "id": "FS_FLY_Z_M",
+      "type": "F32",
+      "min": 20.0,
+      "max": 500.0,
+      "default": 60.0,
+      "flags": [
+        "LOCKED_WHEN_ARMED",
+        "PERSISTED"
+      ],
+      "group": 9,
+      "unit": "m",
+      "doc": "Fly-away guard, slow rule: the distance above the lowest distance to home since the cruise began, with no time window, that gives up the return. Must be above FS_FLY_X_M; commits with the FS_FLY group. The flight controller refuses a commit with FS_FLY_Z_M not above FS_FLY_X_M.",
+      "range_why": "proposed 20..500 m: below 20 m an orbit around a gust trips it; above 500 m a slow run-away is not caught in a normal flight. Default 60 m."
+    },
+    {
+      "id": "FS_ALLOW_RC",
+      "type": "U8",
+      "min": 0,
+      "max": 31,
+      "default": 22,
+      "flags": [
+        "READ_ONLY"
+      ],
+      "group": 0,
+      "unit": "",
+      "doc": "The actions the flight controller allows for FS_ACT_RC, a bit mask: bit n set = failsafe_action value n is allowed (1 WARN, 2 HOLD, 4 LAND, 8 RTL, 16 RTL_LAND). Reported by the firmware that runs, so a ground station offers only these and never goes stale against it. The default is the set of the current firmware (HOLD, LAND, RTL_LAND); a build without the return-to-launch task reports a smaller set (no HOLD, RTL, RTL_LAND).",
+      "range_why": "0..31: five defined bits."
+    },
+    {
+      "id": "FS_ALLOW_GCS",
+      "type": "U8",
+      "min": 0,
+      "max": 31,
+      "default": 31,
+      "flags": [
+        "READ_ONLY"
+      ],
+      "group": 0,
+      "unit": "",
+      "doc": "The actions the flight controller allows for FS_ACT_GCS, a bit mask: bit n set = failsafe_action value n is allowed (1 WARN, 2 HOLD, 4 LAND, 8 RTL, 16 RTL_LAND). Reported by the firmware that runs, so a ground station offers only these and never goes stale against it. The default is the set of the current firmware (every action); a build without the return-to-launch task reports a smaller set (no HOLD, RTL, RTL_LAND).",
+      "range_why": "0..31: five defined bits."
+    },
+    {
+      "id": "FS_ALLOW_BATT",
+      "type": "U8",
+      "min": 0,
+      "max": 31,
+      "default": 21,
+      "flags": [
+        "READ_ONLY"
+      ],
+      "group": 0,
+      "unit": "",
+      "doc": "The actions the flight controller allows for FS_ACT_BATT, a bit mask: bit n set = failsafe_action value n is allowed (1 WARN, 2 HOLD, 4 LAND, 8 RTL, 16 RTL_LAND). Reported by the firmware that runs, so a ground station offers only these and never goes stale against it. The default is the set of the current firmware (WARN, LAND, RTL_LAND); a build without the return-to-launch task reports a smaller set (no HOLD, RTL, RTL_LAND).",
+      "range_why": "0..31: five defined bits."
+    },
+    {
+      "id": "FS_ALLOW_GPS",
+      "type": "U8",
+      "min": 0,
+      "max": 31,
+      "default": 5,
+      "flags": [
+        "READ_ONLY"
+      ],
+      "group": 0,
+      "unit": "",
+      "doc": "The actions the flight controller allows for FS_ACT_GPS, a bit mask: bit n set = failsafe_action value n is allowed (1 WARN, 2 HOLD, 4 LAND, 8 RTL, 16 RTL_LAND). Reported by the firmware that runs, so a ground station offers only these and never goes stale against it. The default is the set of the current firmware (WARN, LAND); a build without the return-to-launch task reports a smaller set (no HOLD, RTL, RTL_LAND).",
+      "range_why": "0..31: five defined bits."
+    },
+    {
+      "id": "FS_ALLOW_FENCE",
+      "type": "U8",
+      "min": 0,
+      "max": 31,
+      "default": 31,
+      "flags": [
+        "READ_ONLY"
+      ],
+      "group": 0,
+      "unit": "",
+      "doc": "The actions the flight controller allows for FS_ACT_FENCE, a bit mask: bit n set = failsafe_action value n is allowed (1 WARN, 2 HOLD, 4 LAND, 8 RTL, 16 RTL_LAND). Reported by the firmware that runs, so a ground station offers only these and never goes stale against it. The default is the set of the current firmware (every action); a build without the return-to-launch task reports a smaller set (no HOLD, RTL, RTL_LAND).",
+      "range_why": "0..31: five defined bits."
     }
   ]
 }

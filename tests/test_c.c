@@ -519,7 +519,7 @@ int main(void) {
     memset(pl, 0xAA, sizeof pl);
     navlink_failsafe_status_pack(pl, &w);
     assert(NAVLINK_MSGID_FAILSAFE_STATUS == 1051u);
-    assert(NAVLINK_WIRE_SIZE_FAILSAFE_STATUS == 7u); /* 5 core + chk_off extension */
+    assert(NAVLINK_WIRE_SIZE_FAILSAFE_STATUS == 8u); /* 5 core + chk_off + land_action extensions */
     assert(pl[0] == 2 && pl[1] == 5 && pl[2] == 9 && pl[3] == 7 && pl[4] == 3);
     uint8_t fr[NAVLINK_MAX_FRAME];
     size_t n = navlink_failsafe_status_encode(fr, &m, 3, 1, 1);
@@ -544,6 +544,19 @@ int main(void) {
     navlink_failsafe_status_pack(pl, &w);
     assert(navlink_failsafe_status_encode(fr, &m, 4, 1, 1) > 0u && fr[2] == 7u);
     assert(pl[5] == 0x10 && pl[6] == 0x01);
+    /* land_action is the next trailing extension: zero is cut off, a value is the
+       eighth byte and the frame grows to it; the old frames read it as 0. */
+    assert(NAVLINK_FAILSAFE_ACTION_WARN == 0u && NAVLINK_FAILSAFE_ACTION_HOLD == 1u &&
+           NAVLINK_FAILSAFE_ACTION_LAND == 2u && NAVLINK_FAILSAFE_ACTION_RTL == 3u &&
+           NAVLINK_FAILSAFE_ACTION_RTL_LAND == 4u);
+    m.chk_off = 0;
+    m.land_action = NAVLINK_FAILSAFE_ACTION_RTL_LAND;
+    navlink_failsafe_status_from_aligned(&w, &m);
+    navlink_failsafe_status_pack(pl, &w);
+    assert(navlink_failsafe_status_encode(fr, &m, 5, 1, 1) > 0u && fr[2] == 8u);
+    assert(pl[5] == 0 && pl[6] == 0 && pl[7] == 4u);
+    m.land_action = 0;
+    assert(navlink_failsafe_status_encode(fr, &m, 6, 1, 1) > 0u && fr[2] == 5u);
     /* the fixed preflight checks: link, state, imu, battery, fcarm */
     assert(NAVLINK_PREFLIGHT_MASK_FIXED == 0x247u);
     assert(NAVLINK_PREFLIGHT_MASK_FIXED == (NAVLINK_PREFLIGHT_CHECK_LINK | NAVLINK_PREFLIGHT_CHECK_STATE |

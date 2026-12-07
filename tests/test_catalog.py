@@ -160,7 +160,7 @@ class TestRtl(unittest.TestCase):
     def test_appended_after_the_preflight_entries_in_order(self):
         for n, pid in enumerate(self.SPEC):
             self.assertEqual(self.INDEX[pid], self.FIRST + n, pid)
-        self.assertEqual(len(REAL["params"]), self.FIRST + len(self.SPEC))
+        self.assertGreaterEqual(len(REAL["params"]), self.FIRST + len(self.SPEC))
 
     def test_type_range_default(self):
         for pid, (t, lo, hi, d) in self.SPEC.items():
@@ -202,6 +202,73 @@ class TestRtl(unittest.TestCase):
         for pid in self.SPEC:
             if pid not in ("RTL_LAND_HI_M", "RTL_LAND_LO_M"):
                 self.assertEqual(self.P[pid]["group"], 0, pid)
+
+
+class TestFailsafeParams(unittest.TestCase):
+    P = {p["id"]: p for p in REAL["params"]}
+    INDEX = {p["id"]: i for i, p in enumerate(REAL["params"])}
+    FIRST = RELEASED_COUNT + 8 + 9  # after the preflight and the RTL entries
+    ORDER = ["FS_ACT_RC", "FS_ACT_GCS", "FS_ACT_BATT", "FS_ACT_GPS", "FS_ACT_FENCE",
+             "FS_HOLD_S", "FS_FLY_X_M", "FS_FLY_Y_S", "FS_FLY_Z_M",
+             "FS_ALLOW_RC", "FS_ALLOW_GCS", "FS_ALLOW_BATT", "FS_ALLOW_GPS", "FS_ALLOW_FENCE"]
+    # failsafe_action values (the dialect enum): WARN 0, HOLD 1, LAND 2, RTL 3, RTL_LAND 4
+    DEFAULT = {"FS_ACT_RC": 4, "FS_ACT_GCS": 0, "FS_ACT_BATT": 2, "FS_ACT_GPS": 0,
+               "FS_ACT_FENCE": 0}
+    # the allowed set per event: bit n = action n (rtl-triggers.md 8.3)
+    ALLOW = {"RC": {1, 2, 4}, "GCS": {0, 1, 2, 3, 4}, "BATT": {0, 2, 4}, "GPS": {0, 2},
+             "FENCE": {0, 1, 2, 3, 4}}
+
+    def test_appended_after_the_rtl_entries_in_order(self):
+        for n, pid in enumerate(self.ORDER):
+            self.assertEqual(self.INDEX[pid], self.FIRST + n, pid)
+        self.assertEqual(len(REAL["params"]), self.FIRST + len(self.ORDER))
+
+    def test_action_params_are_u8_enums_with_the_agreed_defaults(self):
+        for pid, d in self.DEFAULT.items():
+            p = self.P[pid]
+            self.assertEqual((p["type"], p["min"], p["max"], p["default"]), ("U8", 0, 4, d), pid)
+            self.assertEqual(sorted(p["flags"]), ["LOCKED_WHEN_ARMED", "PERSISTED"])
+            self.assertEqual(p["group"], 0)
+
+    def test_the_action_range_is_the_whole_enum(self):
+        names = {e["name"]: e["value"] for e in DIALECT["enums"]["failsafe_action"]["entries"]}
+        self.assertEqual(max(names.values()), self.P["FS_ACT_RC"]["max"])
+
+    def test_every_default_is_an_allowed_action_of_its_event(self):
+        for ev, allowed in self.ALLOW.items():
+            self.assertIn(self.DEFAULT["FS_ACT_" + ev], allowed, ev)
+
+    def test_allow_masks_are_read_only_and_match_the_matrix(self):
+        for ev, allowed in self.ALLOW.items():
+            p = self.P["FS_ALLOW_" + ev]
+            mask = sum(1 << a for a in allowed)
+            self.assertEqual((p["type"], p["min"], p["max"], p["default"]), ("U8", 0, 31, mask), ev)
+            self.assertEqual(p["flags"], ["READ_ONLY"])
+            self.assertEqual(p["group"], 0)
+
+    def test_hold_time(self):
+        p = self.P["FS_HOLD_S"]
+        self.assertEqual((p["type"], p["min"], p["max"], p["default"]), ("F32", 5.0, 120.0, 20.0))
+
+    def test_fly_away_guard_is_one_group_with_z_room_above_x(self):
+        ids = ["FS_FLY_X_M", "FS_FLY_Y_S", "FS_FLY_Z_M"]
+        g = {self.P[i]["group"] for i in ids}
+        self.assertEqual(len(g), 1)
+        gid = g.pop()
+        self.assertNotEqual(gid, 0)
+        self.assertEqual(REAL["groups"][str(gid)]["name"], "FS_FLY")
+        self.assertEqual([p["id"] for p in REAL["params"] if p.get("group") == gid], ids)
+        x, y, z = (self.P[i] for i in ids)
+        self.assertEqual((x["default"], y["default"], z["default"]), (30.0, 10.0, 60.0))
+        self.assertGreater(z["default"], x["default"])
+        self.assertGreater(z["max"], x["min"])
+        for p in (x, y, z):
+            self.assertEqual(sorted(p["flags"]), ["LOCKED_WHEN_ARMED", "PERSISTED"])
+            self.assertIn("proposed", p["range_why"])
+
+    def test_ranges_proposed_where_not_agreed(self):
+        for pid in ("FS_HOLD_S", "FS_FLY_X_M", "FS_FLY_Y_S", "FS_FLY_Z_M"):
+            self.assertIn("proposed", self.P[pid]["range_why"], pid)
 
 
 class TestPreflight(unittest.TestCase):

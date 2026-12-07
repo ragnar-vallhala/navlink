@@ -804,7 +804,7 @@ class TestFailsafeStatus(unittest.TestCase):
                               flags=nl.FailsafeFlags.LANDING, arm_refusal=7, cells=3)
         b = m.pack()
         self.assertEqual(nl.FailsafeStatus.MSGID, 1051)
-        self.assertEqual(b, bytes([2, 5, 1, 7, 3, 0, 0]))   # chk_off is the 2-byte extension
+        self.assertEqual(b, bytes([2, 5, 1, 7, 3, 0, 0, 0]))   # chk_off (2 bytes) and land_action (1) are extensions
 
     def test_round_trip_through_the_parser(self):
         got = []
@@ -895,13 +895,13 @@ class TestFailsafeStatus(unittest.TestCase):
 
     def test_chk_off_is_a_trailing_extension(self):
         base = nl.FailsafeStatus(batt_level=2, land_cause=5, flags=1, arm_refusal=7, cells=3)
-        self.assertEqual(base.pack(), bytes([2, 5, 1, 7, 3, 0, 0]))
+        self.assertEqual(base.pack(), bytes([2, 5, 1, 7, 3, 0, 0, 0]))
         # none disabled: the zero tail is truncated off the frame, so it is the 5-byte frame
         self.assertEqual(nl.encode(base, seq=1, sysid=1, compid=1)[2], 5)
         m = nl.FailsafeStatus(batt_level=2, land_cause=5, flags=1, arm_refusal=7, cells=3,
                               chk_off=0x110)
-        self.assertEqual(m.pack(), bytes([2, 5, 1, 7, 3, 0x10, 0x01]))
-        self.assertEqual(nl.encode(m, seq=1, sysid=1, compid=1)[2], 7)
+        self.assertEqual(m.pack(), bytes([2, 5, 1, 7, 3, 0x10, 0x01, 0]))
+        self.assertEqual(nl.encode(m, seq=1, sysid=1, compid=1)[2], 7)   # the zero land_action tail is cut
         self.assertEqual(nl.FailsafeStatus.unpack(m.pack()).chk_off, 0x110)
         # a sender that predates the field: the base bytes read as "none disabled"
         self.assertEqual(nl.FailsafeStatus.unpack(bytes([2, 5, 1, 7, 3])).chk_off, 0)
@@ -910,6 +910,47 @@ class TestFailsafeStatus(unittest.TestCase):
         f = next(x for x in msg["fields"] if x["name"] == "chk_off")
         self.assertTrue(f.get("extension"))
         self.assertEqual(f["index"], 5)
+
+    def test_land_action_is_a_trailing_extension(self):
+        # the action running now, after any fallback; 0 = none, which is also what a
+        # sender that predates the field means
+        msg = next(x for x in DIALECT["messages"] if x["name"] == "FAILSAFE_STATUS")
+        f = next(x for x in msg["fields"] if x["name"] == "land_action")
+        self.assertTrue(f.get("extension"))
+        self.assertEqual((f["index"], f["type"], f["enum"]), (6, "u8", "failsafe_action"))
+        m = nl.FailsafeStatus(batt_level=0, land_cause=1, flags=1, arm_refusal=0, cells=3,
+                              chk_off=0, land_action=int(nl.FailsafeAction.RTL_LAND))
+        self.assertEqual(m.pack(), bytes([0, 1, 1, 0, 3, 0, 0, 4]))
+        self.assertEqual(nl.encode(m, seq=1, sysid=1, compid=1)[2], 8)
+        self.assertEqual(nl.FailsafeStatus.unpack(m.pack()).land_action, 4)
+        # a sender that predates it (7 bytes, or the 5-byte base) reads as no action
+        self.assertEqual(nl.FailsafeStatus.unpack(bytes([0, 1, 1, 0, 3, 0, 0])).land_action, 0)
+        self.assertEqual(nl.FailsafeStatus.unpack(bytes([0, 1, 1, 0, 3])).land_action, 0)
+        # a zero land_action is cut off the wire: the frame of a status with no action
+        # and no disabled checks is still the 5-byte one
+        z = nl.FailsafeStatus(batt_level=0, land_cause=0, flags=0, arm_refusal=0, cells=3)
+        self.assertEqual(nl.encode(z, seq=1, sysid=1, compid=1)[2], 5)
+
+    def test_old_peer_accepts_the_extended_frame(self):
+        # CRC_EXTRA covers the core fields only. It is the value v4.4.0 shipped (246), so
+        # a v4.4.0 receiver validates the 8-byte frame and ignores the tail it does not know.
+        msg = next(x for x in DIALECT["messages"] if x["name"] == "FAILSAFE_STATUS")
+        core = [f["name"] for f in msg["fields"] if not f.get("extension")]
+        self.assertEqual(core, ["batt_level", "land_cause", "flags", "arm_refusal", "cells"])
+        self.assertEqual(generate.crc_extra(msg), 246)
+        self.assertEqual(nl.FailsafeStatus.CRC_EXTRA, 246)
+        got = []
+        p = nl.Parser(nl.Handlers(on_failsafe_status=lambda f, m: got.append(m)))
+        m = nl.FailsafeStatus(batt_level=1, land_cause=1, flags=1, arm_refusal=0, cells=3,
+                              chk_off=0x10, land_action=2)
+        p.push(nl.encode(m, seq=5, sysid=1, compid=1))
+        self.assertEqual((got[0].land_action, got[0].chk_off), (2, 0x10))
+
+    def test_failsafe_action_values_are_fixed(self):
+        e = self._enum("failsafe_action")
+        self.assertEqual([e[k] for k in ("WARN", "HOLD", "LAND", "RTL", "RTL_LAND")],
+                         [0, 1, 2, 3, 4])
+        self.assertEqual(len(e), 5)  # nothing unnamed in between
 
     def test_preflight_check_bits_are_fixed_single_bits(self):
         e = self._enum("preflight_check")
