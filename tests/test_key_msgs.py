@@ -55,6 +55,18 @@ check(r.key_id == 0xA1B2C3D4 and r.window_left_s == 37 and list(r.key) == list(r
 z = m.KeyResult.unpack(m.KeyResult(status=2, key_id=0, window_left_s=0, key=[0] * 32).pack())
 check(z.status == 2 and not any(z.key), "refusal carries no key")
 
+# On the wire a refusal is truncated (spec 5.6): trailing zeros are dropped, so the
+# 32 zero key bytes do not travel. The receiver zero-fills back to a zero key.
+w = m.KeyResult(status=2, key_id=0x01020304, window_left_s=9, key=[0] * 32).pack().rstrip(b"\x00")
+check(len(w) == 6, "a refusal truncates (trailing zeros dropped) on the wire")
+t = m.KeyResult.unpack(w)
+check(t.status == 2 and t.key_id == 0x01020304 and t.window_left_s == 9 and not any(t.key),
+      "a truncated refusal zero-extends to a zero key")
+# A reply with no key and nothing else set is as short as the status byte.
+t = m.KeyResult.unpack(b"\x03")
+check(t.status == 3 and t.key_id == 0 and t.window_left_s == 0 and not any(t.key),
+      "a one-byte KEY_RESULT zero-extends")
+
 check(m.KeyStatus.OK == 0 and m.KeyStatus.WRONG_CHANNEL == 1 and m.KeyStatus.ARMED == 2 and
       m.KeyStatus.WINDOW_EXPIRED == 3 and m.KeyStatus.SESSION_LIVE == 4 and
       m.KeyStatus.BAD_VERSION == 5 and m.KeyStatus.ENTROPY_FAULT == 6 and

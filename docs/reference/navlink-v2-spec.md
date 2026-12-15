@@ -1001,6 +1001,13 @@ not the ground station, makes the key.
   `SESSION_LIVE`, `BAD_VERSION`, `ENTROPY_FAULT`, `STORAGE_FAULT`. A refusal
   changes nothing stored.
 
+`KEY_RESULT` is subject to the trailing-zero truncation of §5.6: a refusal carries a
+zero `key`, which does not travel, so such a frame can be as short as seven bytes
+or less, and the receiver zero-fills it back to a zero key. Only the single reply
+to a successful `KEY_GEN` is full length. The ground station matches a reply to its
+request by `key_id == navlink_sec_key_id(key)` (USB is point to point and one
+request is outstanding at a time); there is no request tag.
+
 These three messages are exempt from sealing (no session exists when a key is set),
 are carried **only on the USB link**, and MUST NOT be routed, relayed or forwarded by
 any other path. The vehicle refuses them on any other channel (`WRONG_CHANNEL`). They
