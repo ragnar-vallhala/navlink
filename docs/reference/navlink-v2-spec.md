@@ -1030,6 +1030,39 @@ unsecured, so a GCS can discover the vehicle and see that it is keyed. The FC
 sends secured telemetry only to a peer that completed a handshake; before that it
 sends only `HEARTBEAT` and `CAPABILITIES`.
 
+**Once a session is live, the exemption for `HEARTBEAT` ends.** `HEARTBEAT` carries
+the vehicle's state and capabilities, so a cleartext one on a live secured link is a
+forgery, not a convenience: anyone on the radio could show the ground station a
+false arming state or hide a link loss.
+
+- **Live means a frame has verified under the session**, on the side that is
+  deciding. The vehicle's session goes live when the ground station's first sealed
+  frame verifies (a HELLO makes only a pending one); the ground station's goes live
+  when the first sealed frame from the vehicle verifies. Between taking the
+  `HS_REPLY` (or sending the HELLO) and that first verified frame the session is
+  NOT live, and a cleartext `HEARTBEAT` is still accepted: the vehicle sends in the
+  clear until its own session is live, so dropping it earlier would blank liveness
+  for about a round trip.
+- The sender seals `HEARTBEAT` as it seals every other frame once a session is live.
+  It sends one in the clear only before a session exists (no handshake yet, or the
+  session is not confirmed).
+- A receiver with a live session MUST drop a cleartext `HEARTBEAT` (consumed and
+  counted, as any other refused unsecured frame, §11.10). A cleartext `HEARTBEAT`
+  never counts as link activity while a session is live; liveness comes from sealed
+  frames only.
+- `CAPABILITIES` stays in the clear, live session or not. A ground station that has
+  restarted, or that holds no key, still needs `sec_modes` and `key_id` to decide
+  whether to handshake, and the message holds nothing secret. A receiver with a live
+  session MUST ignore a cleartext `CAPABILITIES` that contradicts the session (a
+  different `key_id`, or `sec_modes` that is not encrypt), and MUST NOT tear the
+  session down or change its security state because of one.
+- `HS_HELLO` stays acceptable in the clear for as long as the vehicle can answer
+  one, so a ground station can re-handshake after a restart.
+
+The reference parser's default allow-list (§11.9) cannot know whether a session is
+live, so it keeps taking `HEARTBEAT` in the clear. A receiver that holds a live
+session therefore sets `accept_unsecured` and refuses cleartext `HEARTBEAT` itself.
+
 ### 11.9 Sessions and the handshake
 
 A session key is derived per connection from K, so a counter restarting at 0 can
@@ -1124,7 +1157,8 @@ before dispatch and may drop it (strict mode, §11.8); secured frames are not
 subject to it.
 With `secure_open` set and `accept_unsecured` unset the reference parser is strict
 by default: only `HEARTBEAT`, `CAPABILITIES`, `HS_HELLO` and `HS_REPLY` are taken
-unsecured (the messages §11.8 allows), and every other unsecured frame is
+unsecured (the messages §11.8 allows, before a session is live; §11.8 ends the
+`HEARTBEAT` exemption once one is), and every other unsecured frame is
 consumed. A caller that needs another policy sets `accept_unsecured`; one that
 returns true for every frame restores the old accept-all behaviour explicitly.
 With `secure_open` unset nothing is keyed and nothing is refused.
