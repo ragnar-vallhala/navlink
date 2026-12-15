@@ -1035,6 +1035,14 @@ the vehicle's state and capabilities, so a cleartext one on a live secured link 
 forgery, not a convenience: anyone on the radio could show the ground station a
 false arming state or hide a link loss.
 
+- **Live means a frame has verified under the session**, on the side that is
+  deciding. The vehicle's session goes live when the ground station's first sealed
+  frame verifies (a HELLO makes only a pending one); the ground station's goes live
+  when the first sealed frame from the vehicle verifies. Between taking the
+  `HS_REPLY` (or sending the HELLO) and that first verified frame the session is
+  NOT live, and a cleartext `HEARTBEAT` is still accepted: the vehicle sends in the
+  clear until its own session is live, so dropping it earlier would blank liveness
+  for about a round trip.
 - The sender seals `HEARTBEAT` as it seals every other frame once a session is live.
   It sends one in the clear only before a session exists (no handshake yet, or the
   session is not confirmed).
