@@ -151,6 +151,20 @@
         { "name": "CLEARED", "value": 0 }, { "name": "RAISED", "value": 1 }
       ]
     },
+    "key_status": {
+      "section": "system",
+      "doc": "KEY_RESULT.status: the outcome of a KEY_GEN or KEY_CLEAR (spec 11.7). Every refusal leaves the stored key unchanged.",
+      "entries": [
+        { "name": "OK",             "value": 0 },
+        { "name": "WRONG_CHANNEL",  "value": 1 },
+        { "name": "ARMED",          "value": 2 },
+        { "name": "WINDOW_EXPIRED", "value": 3 },
+        { "name": "SESSION_LIVE",   "value": 4 },
+        { "name": "BAD_VERSION",    "value": 5 },
+        { "name": "ENTROPY_FAULT",  "value": 6 },
+        { "name": "STORAGE_FAULT",  "value": 7 }
+      ]
+    },
     "calib_step": {
       "section": "flight.calibration",
       "doc": "CALIBRATION_STATUS.step — progress update or operator instruction (spec §14.8).",
@@ -439,6 +453,31 @@
         { "index": 1, "name": "severity", "type": "u8",   "enum": "severity" },
         { "index": 2, "name": "active",   "type": "u8",   "enum": "fault_active" },
         { "index": 3, "name": "text",     "type": "char", "len": 50 }
+      ]
+    },
+    {
+      "msgid": 12, "name": "KEY_GEN", "section": "system",
+      "doc": "Ground station to vehicle, USB channel ONLY and never sealed (spec 11.7): make a new link key. The vehicle derives K = BLAKE2b(label, its own noise, gcs_random, uid, boot counter), stores it, and answers with one KEY_RESULT that carries K. gcs_random is 32 fresh bytes from the ground station's OS random source. Accepted only while disarmed, inside the provisioning window after boot, with no live secured session. A keyed vehicle replaces its key. Never routed, relayed or forwarded by any other path.",
+      "fields": [
+        { "index": 0, "name": "version",     "type": "u8",  "doc": "key record format, 1" },
+        { "index": 1, "name": "gcs_random",  "type": "u8",  "len": 32 }
+      ]
+    },
+    {
+      "msgid": 13, "name": "KEY_CLEAR", "section": "system",
+      "doc": "Ground station to vehicle, USB channel ONLY and never sealed (spec 11.7): remove the link key and return the vehicle to the unsecured link. Same conditions as KEY_GEN. Answered by a KEY_RESULT with no key. Never routed, relayed or forwarded by any other path.",
+      "fields": [
+        { "index": 0, "name": "version",     "type": "u8",  "doc": "key record format, 1" }
+      ]
+    },
+    {
+      "msgid": 14, "name": "KEY_RESULT", "section": "system",
+      "doc": "Vehicle to ground station, USB channel ONLY and never sealed (spec 11.7): the outcome of a KEY_GEN or KEY_CLEAR. `key` holds the new key in the one reply to a successful KEY_GEN, sent exactly once and never resent; in every other KEY_RESULT it is all zero. key_id is the id of the key now stored (0 if none) and window_left_s the seconds of provisioning window remaining.",
+      "fields": [
+        { "index": 0, "name": "status",        "type": "u8",  "enum": "key_status" },
+        { "index": 1, "name": "key_id",        "type": "u32", "doc": "non-secret id of the stored key (spec 11.7); 0 = no key" },
+        { "index": 2, "name": "window_left_s", "type": "u16", "unit": "s" },
+        { "index": 3, "name": "key",           "type": "u8",  "len": 32, "doc": "K, only in the single reply to a successful KEY_GEN; zero otherwise" }
       ]
     },
     {

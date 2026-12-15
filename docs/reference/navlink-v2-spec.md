@@ -979,6 +979,42 @@ physical action (button, jumper) is required by this specification. Revoking a
 lost GCS means replacing K over USB. An unkeyed FC behaves as an unsecured FC and
 advertises `sec_modes = none`.
 
+**The provisioning messages (`KEY_GEN`, `KEY_CLEAR`, `KEY_RESULT`).** The vehicle,
+not the ground station, makes the key.
+
+- `KEY_GEN { version, gcs_random[32] }` asks for a new key. The vehicle derives
+  `K = BLAKE2b(label ∥ D ∥ gcs_random ∥ uid ∥ boot_ctr)`, where `D` is 32 bytes
+  conditioned from its own noise sources (a part with no hardware random number
+  generator has weak ones), so K is unpredictable if *either* the vehicle's noise or
+  the ground station's `gcs_random` is good. It stores K and answers with one
+  `KEY_RESULT`. On a keyed vehicle `KEY_GEN` replaces the key; the ground station
+  asks its user first.
+- `KEY_CLEAR { version }` removes the key and returns the vehicle to the unsecured
+  link (it ends strict mode, §11.8).
+- `KEY_RESULT { status, key_id, window_left_s, key[32] }` carries the outcome.
+  `key` holds K **only** in the single reply to a successful `KEY_GEN`, sent exactly
+  once after K has been stored and read back, and **never resent**; a reply lost on
+  the cable means the ground station sends `KEY_GEN` again while the window is
+  open. In every other `KEY_RESULT` `key` is all zero. `key_id` is the id of the key
+  now stored (0 if none) and `window_left_s` the seconds of window left. `status`
+  is the `key_status` enum: `OK`, `WRONG_CHANNEL`, `ARMED`, `WINDOW_EXPIRED`,
+  `SESSION_LIVE`, `BAD_VERSION`, `ENTROPY_FAULT`, `STORAGE_FAULT`. A refusal
+  changes nothing stored.
+
+`KEY_RESULT` is subject to the trailing-zero truncation of §5.6: a refusal carries a
+zero `key`, which does not travel, so such a frame can be as short as seven bytes
+or less, and the receiver zero-fills it back to a zero key. Only the single reply
+to a successful `KEY_GEN` is full length. The ground station matches a reply to its
+request by `key_id == navlink_sec_key_id(key)` (USB is point to point and one
+request is outstanding at a time); there is no request tag.
+
+These three messages are exempt from sealing (no session exists when a key is set),
+are carried **only on the USB link**, and MUST NOT be routed, relayed or forwarded by
+any other path. The vehicle refuses them on any other channel (`WRONG_CHANNEL`). They
+are **not** in the default strict-mode allow-list (§11.8): a receiver takes them
+unsealed only through its `accept_unsecured` hook, after checking the channel. The
+key never appears in a log, a STATUSTEXT or a fault text on either end.
+
 An **X25519 (ECDH) handshake** for forward secrecy MAY be added later, negotiated
 via `CAPABILITIES`; it is not part of the first cut.
 
@@ -1250,6 +1286,9 @@ Field-level detail is in the dialect (§7); this is the index.
 | 9 | `CAPABILITIES` | protocol_version, incompat_supported, msgid_ranges, sec_modes, key_id |
 | 10 | `TIME_SYNC` | role, seq, t1_gcs_tx, t2_fc_rx, t3_fc_tx, commanded_offset_ms (one role-discriminated round-trip message, §10) |
 | 11 | `FAULT_STATUS` | id:u16, severity, active, text[50] — one raised/cleared fault per frame (§14.1.1) |
+| 12 | `KEY_GEN` | version, gcs_random[32] — USB only, never sealed (§11.7) |
+| 13 | `KEY_CLEAR` | version — USB only, never sealed (§11.7) |
+| 14 | `KEY_RESULT` | status, key_id:u32, window_left_s:u16, key[32] — USB only, never sealed; `key` is non-zero only in the one reply to a successful KEY_GEN (§11.7) |
 
 #### 14.1.1 FAULT_STATUS and the fault table
 
