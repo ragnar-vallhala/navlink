@@ -56,6 +56,8 @@ def main():
     step("2. Python unit tests")
     r = run([sys.executable, os.path.join(HERE, "test_codec.py")])
     ok &= r.returncode == 0
+    r = run([sys.executable, os.path.join(HERE, "test_key_msgs.py")])
+    ok &= r.returncode == 0
 
     step("3. compile + run C test")
     cc = os.environ.get("CC") or shutil.which("cc") or shutil.which("gcc")
