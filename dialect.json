@@ -1030,6 +1030,16 @@
       ]
     },
     {
+      "msgid": 8210, "name": "CMD_REBOOT_TO_UPDATE", "section": "system",
+      "doc": "Restart the flight controller into the bootloader's update mode, so a new firmware image can be sent. Refused with DENIED while armed or in flight (and anywhere the craft is not on the ground and disarmed); ACCEPTED means the flight controller has set the boot request and is about to reset, so the link drops right after the COMMAND_ACK. magic must be 0x55504454 ('UPDT'): a single corrupted or replayed byte elsewhere cannot reboot a craft. Over a secured link it needs the same authentication as every other command.",
+      "fields": [
+        { "index": 0, "name": "target_sys",  "type": "u8" },
+        { "index": 1, "name": "target_comp", "type": "u8" },
+        { "index": 2, "name": "req_seq",     "type": "u8" },
+        { "index": 3, "name": "magic",       "type": "u32", "doc": "0x55504454" }
+      ]
+    },
+    {
       "msgid": 12288, "name": "PARAM_REQUEST_LIST", "section": "storage.param",
       "doc": "Request a full parameter dump (spec §12.2).",
       "fields": [
