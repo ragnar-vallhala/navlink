@@ -240,13 +240,14 @@
     },
     "landing_cause": {
       "section": "flight.state",
-      "doc": "FAILSAFE_STATUS.land_cause bitmask: why the flight controller is landing by itself. Several can be set at once. 0 = no automatic landing. BATT is cancellable by the pilot and BATT_CRIT is not.",
+      "doc": "FAILSAFE_STATUS.land_cause bitmask: why the flight controller is landing by itself. Several can be set at once. 0 = no automatic landing. BATT is cancellable by the pilot and BATT_CRIT is not. BARO_LOST: the barometer died in flight under a height hold and the pilot did not leave HOLD within the countdown (FAILSAFE_STATUS.baro_countdown_s); the pilot cancels it with a mode-switch move.",
       "entries": [
         { "name": "NONE",      "value": 0 },
         { "name": "RC_LOSS",   "value": 1 },
         { "name": "ESTIMATOR", "value": 2 },
         { "name": "BATT",      "value": 4 },
-        { "name": "BATT_CRIT", "value": 8 }
+        { "name": "BATT_CRIT", "value": 8 },
+        { "name": "BARO_LOST", "value": 16 }
       ]
     },
     "failsafe_flags": {
@@ -800,7 +801,9 @@
         { "index": 5, "name": "chk_off",     "type": "u16", "enum": "preflight_check", "extension": true,
           "doc": "preflight checks switched OFF right now: the bits of PRE_CHK_EN that are clear, in the preflight_check bit layout, limited to the defined bits. 0 = every check is on. It is the inverse of the parameter on purpose: 0 from a flight controller that predates this field means 'none disabled', so an old peer never shows a false 'checks disabled' banner. A ground station shows a standing 'N preflight checks disabled' banner when the count of set bits is above 0." },
         { "index": 6, "name": "land_action", "type": "u8", "enum": "failsafe_action", "extension": true,
-          "doc": "the failsafe action that is running now, after any fallback (see the message doc and the failsafe_action enum). 0 = no response is running, which is also what a flight controller that predates the field sends, so an old peer never shows a response that is not there." }
+          "doc": "the failsafe action that is running now, after any fallback (see the message doc and the failsafe_action enum). 0 = no response is running, which is also what a flight controller that predates the field sends, so an old peer never shows a response that is not there." },
+        { "index": 7, "name": "baro_countdown_s", "type": "u8", "extension": true,
+          "doc": "seconds left before the flight controller lands because the barometer died in flight under a height hold; 0 = no countdown is running (also what a flight controller that predates the field sends). While it is above 0 the pilot can cancel by moving the mode switch out of HOLD; when it reaches 0 the landing starts and land_cause has BARO_LOST." }
       ]
     },
     {
