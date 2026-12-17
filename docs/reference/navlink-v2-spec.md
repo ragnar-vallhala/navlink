@@ -1259,6 +1259,12 @@ additive: a device or GCS that does not know it keeps the behaviour above.
   upper bound) must share a group.
 - **`CMD_NOTCH_AUTOBAND`.** Asks the device to choose the notch band from the
   measured spectrum; acknowledged like any command.
+- **`CMD_REBOOT_TO_UPDATE { magic }`.** Restarts the device into the
+  bootloader's update mode. `magic` is `0x55504454` ('UPDT'); any other value is
+  `DENIED`. Refused (`DENIED`) while armed or in flight. `ACCEPTED` means the
+  device has recorded the request and resets right after the `COMMAND_ACK`, so
+  the link goes down; the host reconnects to the bootloader. On a secured link it
+  needs the same authentication as every other command.
 
 ### 12.3 Mission service
 
