@@ -519,7 +519,7 @@ int main(void) {
     memset(pl, 0xAA, sizeof pl);
     navlink_failsafe_status_pack(pl, &w);
     assert(NAVLINK_MSGID_FAILSAFE_STATUS == 1051u);
-    assert(NAVLINK_WIRE_SIZE_FAILSAFE_STATUS == 8u); /* 5 core + chk_off + land_action extensions */
+    assert(NAVLINK_WIRE_SIZE_FAILSAFE_STATUS == 9u); /* 5 core + chk_off + land_action + baro_countdown_s extensions */
     assert(pl[0] == 2 && pl[1] == 5 && pl[2] == 9 && pl[3] == 7 && pl[4] == 3);
     uint8_t fr[NAVLINK_MAX_FRAME];
     size_t n = navlink_failsafe_status_encode(fr, &m, 3, 1, 1);
